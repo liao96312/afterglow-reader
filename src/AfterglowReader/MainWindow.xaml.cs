@@ -706,6 +706,7 @@ public partial class MainWindow : Window
         {
             _bookLoadCts?.Cancel();
             await SaveProgressNowAsync();
+            RestorePreAdDisguiseGeometry();
             await SaveWindowSettingsAsync();
             App.LogDiagnostic("Shutdown", "state saved");
         }
@@ -861,12 +862,35 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ToggleAdDisguiseMode()
+    private bool _adDisguiseTogglePending;
+
+    private async void ToggleAdDisguiseMode()
     {
-        if (_shutdownRequested)
+        if (_shutdownRequested || _adDisguiseTogglePending)
         {
             return;
         }
+
+        _adDisguiseTogglePending = true;
+        try
+        {
+            await ToggleAdDisguiseModeAsync();
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            App.LogDiagnostic("AdDisguise", $"toggle failed: {exception.Message}");
+        }
+        finally
+        {
+            _adDisguiseTogglePending = false;
+        }
+    }
+
+    private async Task ToggleAdDisguiseModeAsync()
+    {
+        // Capture the reading position while the current layout is still on screen; the resize
+        // below (and the ad padding change in the page) would otherwise move the visible text.
+        await PrepareAdDisguiseLayoutChangeAsync();
 
         if (_adDisguise.IsActive)
         {
@@ -881,7 +905,7 @@ public partial class MainWindow : Window
             }
 
             _adDisguise.AdvanceAd();
-            _ = ApplyAdDisguiseAsync();
+            await ApplyAdDisguiseAsync();
             ShowStatus("已退出广告模式。", 2000);
             return;
         }
@@ -899,6 +923,31 @@ public partial class MainWindow : Window
         // Stay silent while disguised — mode/hotkey hints would give the reader away.
         HideStatus();
         _ = ApplyAdDisguiseAsync();
+    }
+
+    // Quitting while disguised must not persist the 460×360 popup as the user's reader window.
+    private void RestorePreAdDisguiseGeometry()
+    {
+        if (!_adDisguise.IsActive || _adDisguise.Snapshot is not { } snapshot)
+        {
+            return;
+        }
+
+        Left = snapshot.Left;
+        Top = snapshot.Top;
+        Width = snapshot.Width;
+        Height = snapshot.Height;
+        Topmost = snapshot.Topmost;
+    }
+
+    private async Task PrepareAdDisguiseLayoutChangeAsync()
+    {
+        if (ReaderView.CoreWebView2 is null || !_readerReady.Task.IsCompleted)
+        {
+            return;
+        }
+
+        await ReaderView.CoreWebView2.ExecuteScriptAsync("window.prepareAdDisguiseLayoutChange?.();");
     }
 
     private async Task ApplyAdDisguiseAsync()
