@@ -19,6 +19,8 @@ internal sealed record WindowDragMessage : ReaderMessage;
 internal sealed record WindowResizeMessage(string? Edge) : ReaderMessage;
 
 internal sealed record ReaderPointerEnteredMessage : ReaderMessage;
+
+internal sealed record CycleAdChromeStyleMessage : ReaderMessage;
 internal sealed record SettingsChangedMessage(string? FontFamily, double FontSize, double LineHeight, double Opacity, double ScrollPixelsPerSecond, string FontWeight, string TextColor, double LetterSpacing, bool OpaquePage) : ReaderMessage;
 
 internal static class ReaderBridge
@@ -57,6 +59,7 @@ internal static class ReaderBridge
                     && edge is "top" or "right" or "bottom" or "left" or "topLeft" or "topRight" or "bottomLeft" or "bottomRight"
                     => new WindowResizeMessage(edge),
                 "readerPointerEntered" => new ReaderPointerEnteredMessage(),
+                "cycleAdChromeStyle" => new CycleAdChromeStyleMessage(),
                 "settingsChanged" when TryGetString(root, "fontFamily", out var fontFamily)
                     && TryGetFiniteDouble(root, "fontSize", out var fontSize)
                     && TryGetFiniteDouble(root, "lineHeight", out var lineHeight)

@@ -26,6 +26,11 @@
   const adSubtitle = document.getElementById('ad-subtitle');
   const adCta = document.getElementById('ad-cta');
   const adDismiss = document.getElementById('ad-dismiss');
+  const adTitlebar = document.getElementById('ad-titlebar');
+  const adStyleSwitch = document.getElementById('ad-style-switch');
+  const adHotnewsTitle = document.getElementById('ad-hotnews-title');
+  const adHotnewsSubtitle = document.getElementById('ad-hotnews-subtitle');
+  const adHotnewsCta = document.getElementById('ad-hotnews-cta');
   const appLabel = document.getElementById('app-label');
   const toast = document.getElementById('toast');
   const readingProgress = document.getElementById('reading-progress');
@@ -271,6 +276,16 @@
     applySettingsToPage(settings);
   };
 
+  const applyAdChromeStyle = (style) => {
+    const next = style === 'hotnews' ? 'hotnews' : 'promo';
+    if (!adChrome) return next;
+    adChrome.classList.remove('ad-style-promo', 'ad-style-hotnews');
+    adChrome.classList.add(`ad-style-${next}`);
+    document.body.classList.remove('ad-style-promo', 'ad-style-hotnews');
+    if (adDisguiseActive) document.body.classList.add(`ad-style-${next}`);
+    return next;
+  };
+
   const paintAdChrome = (payload) => {
     if (!adChrome) return;
     const background = payload.background || '#c41e3a';
@@ -281,10 +296,21 @@
     const badge = payload.badge || '广告';
     if (adTitlebarBadge) adTitlebarBadge.textContent = badge;
     adBadge.textContent = badge;
-    adTitle.textContent = payload.title || '';
-    adSubtitle.textContent = payload.subtitle || '';
+    const title = payload.title || '';
+    const subtitle = payload.subtitle || '';
+    adTitle.textContent = title;
+    adSubtitle.textContent = subtitle;
     adCta.textContent = payload.cta || '';
     if (adDismiss) adDismiss.textContent = payload.dismiss || '今日不再显示';
+    if (adHotnewsTitle) adHotnewsTitle.textContent = title;
+    if (adHotnewsSubtitle) adHotnewsSubtitle.textContent = subtitle;
+    if (adHotnewsCta) adHotnewsCta.textContent = payload.cta ? `${payload.cta.replace(/[›>]\s*$/, '').trim()} ›` : '立即查看 ›';
+    applyAdChromeStyle(payload.chromeStyle);
+  };
+
+  const requestCycleAdChromeStyle = () => {
+    if (!adDisguiseActive) return;
+    window.chrome?.webview?.postMessage(JSON.stringify({ type: 'cycleAdChromeStyle' }));
   };
 
   window.setAdDisguiseMode = (payload = {}) => {
@@ -299,10 +325,11 @@
       adChrome.classList.remove('hidden');
       adChrome.setAttribute('aria-hidden', 'false');
       document.body.classList.add('ad-disguise');
+      applyAdChromeStyle(payload.chromeStyle);
     } else {
       adChrome.classList.add('hidden');
       adChrome.setAttribute('aria-hidden', 'true');
-      document.body.classList.remove('ad-disguise');
+      document.body.classList.remove('ad-disguise', 'ad-style-promo', 'ad-style-hotnews');
       if (committedSettings) applySettingsToPage(committedSettings);
     }
   };
@@ -324,7 +351,19 @@
   };
 
   appLabel.addEventListener('pointerdown', postWindowAction({ type: 'beginWindowDrag' }));
-  document.getElementById('ad-header')?.addEventListener('pointerdown', postWindowAction({ type: 'beginWindowDrag' }));
+  adTitlebar?.addEventListener('pointerdown', (event) => {
+    if (event.target.closest('#ad-style-switch')) return;
+    postWindowAction({ type: 'beginWindowDrag' })(event);
+  });
+  adStyleSwitch?.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  adStyleSwitch?.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    requestCycleAdChromeStyle();
+  });
   for (const handle of document.querySelectorAll('.window-resize-handle')) {
     handle.addEventListener('pointerdown', postWindowAction({
       type: 'beginWindowResize',
@@ -554,6 +593,11 @@
 
   addEventListener('keydown', (event) => {
     if (event.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
+    if (adDisguiseActive && event.key === 'F6') {
+      requestCycleAdChromeStyle();
+      event.preventDefault();
+      return;
+    }
     if (!autoScroll) {
       if (raf && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(event.key)) {
         cancelAnimationFrame(raf);

@@ -1003,6 +1003,13 @@ public partial class MainWindow : Window
                 case ReaderPointerEnteredMessage:
                     RequestReaderInteractionFocus();
                     break;
+                case CycleAdChromeStyleMessage:
+                    if (_adDisguise.IsActive)
+                    {
+                        _adDisguise.CycleChromeStyle();
+                        _ = ApplyAdDisguiseAsync();
+                    }
+                    break;
                 case SettingsChangedMessage settings:
                     _ = HandleSettingsChangedAsync(settings);
                     break;

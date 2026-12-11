@@ -65,6 +65,19 @@ public sealed class AdDisguiseModeTests
     }
 
     [Fact]
+    public void CycleChromeStyle_SwitchesBetweenPromoAndHotnews()
+    {
+        var mode = new AdDisguiseMode();
+
+        Assert.Equal(AdDisguiseMode.ChromeStylePromo, mode.CurrentChromeStyle);
+        Assert.Equal(new[] { AdDisguiseMode.ChromeStylePromo, AdDisguiseMode.ChromeStyleHotnews },
+            AdDisguiseMode.ChromeStyles.ToArray());
+
+        Assert.Equal(AdDisguiseMode.ChromeStyleHotnews, mode.CycleChromeStyle());
+        Assert.Equal(AdDisguiseMode.ChromeStylePromo, mode.CycleChromeStyle());
+    }
+
+    [Fact]
     public void ToScriptPayload_ReflectsActiveStateAndCurrentCreative()
     {
         var mode = new AdDisguiseMode();
@@ -75,11 +88,17 @@ public sealed class AdDisguiseModeTests
         var root = document.RootElement;
 
         Assert.True(root.GetProperty("active").GetBoolean());
+        Assert.Equal("promo", root.GetProperty("chromeStyle").GetString());
         Assert.Equal("限时秒杀 · 仅剩 2 小时", root.GetProperty("title").GetString());
         Assert.Equal("热点资讯", root.GetProperty("source").GetString());
         Assert.Equal("广告", root.GetProperty("badge").GetString());
         Assert.Equal("今日不再显示", root.GetProperty("dismiss").GetString());
         Assert.Equal("#c41e3a", root.GetProperty("background").GetString());
+
+        mode.CycleChromeStyle();
+        using var hotnews = JsonDocument.Parse(
+            JsonSerializer.Serialize(mode.ToScriptPayload(), new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        Assert.Equal("hotnews", hotnews.RootElement.GetProperty("chromeStyle").GetString());
     }
 
     [Fact]

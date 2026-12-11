@@ -6,12 +6,13 @@
 </head>
 <body>
   <main id="reader">
-    <header id="ad-chrome" class="hidden" aria-hidden="true">
+    <header id="ad-chrome" class="hidden ad-style-promo" aria-hidden="true">
       <div id="ad-top">
         <div id="ad-titlebar" data-window-action title="">
           <span id="ad-source-icon" aria-hidden="true"></span>
           <span id="ad-source">热点资讯</span>
           <span id="ad-titlebar-badge">广告</span>
+          <button id="ad-style-switch" type="button" tabindex="-1" title="切换广告样式" aria-label="切换广告样式">⌄</button>
           <button id="ad-close" type="button" tabindex="-1" aria-hidden="true">×</button>
         </div>
         <div id="ad-promo">
@@ -22,11 +23,19 @@
           </div>
           <button id="ad-cta" type="button" tabindex="-1">立即抢购</button>
         </div>
+        <div id="ad-hotnews-strip" aria-hidden="true">
+          <div id="ad-hotnews-thumb" aria-hidden="true"></div>
+          <div id="ad-hotnews-copy">
+            <div id="ad-hotnews-title">限时秒杀 · 仅剩 2 小时</div>
+            <div id="ad-hotnews-subtitle">爆款办公椅低至 3 折，手慢无</div>
+          </div>
+        </div>
       </div>
       <div id="ad-footer">
         <span id="ad-dismiss">今日不再显示</span>
         <span id="ad-more">详情 ›</span>
       </div>
+      <button id="ad-hotnews-cta" type="button" tabindex="-1" aria-hidden="true">立即查看 ›</button>
     </header>
     <header id="toolbar" aria-label="阅读工具栏">
       <span id="app-label" data-window-action title="按住拖动窗口">余光阅读器</span>

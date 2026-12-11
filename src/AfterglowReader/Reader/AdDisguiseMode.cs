@@ -28,6 +28,15 @@ internal sealed class AdDisguiseMode
     public const double PopupWidth = 460;
     public const double PopupHeight = 360;
 
+    public const string ChromeStylePromo = "promo";
+    public const string ChromeStyleHotnews = "hotnews";
+
+    public static IReadOnlyList<string> ChromeStyles { get; } =
+    [
+        ChromeStylePromo,
+        ChromeStyleHotnews
+    ];
+
     public static IReadOnlyList<AdCreative> Catalog { get; } =
     [
         new(
@@ -63,12 +72,17 @@ internal sealed class AdDisguiseMode
     ];
 
     private int _adIndex;
+    private int _chromeStyleIndex;
 
     public bool IsActive { get; private set; }
 
     public int AdIndex => _adIndex;
 
+    public int ChromeStyleIndex => _chromeStyleIndex;
+
     public AdCreative CurrentAd => Catalog[_adIndex];
+
+    public string CurrentChromeStyle => ChromeStyles[_chromeStyleIndex];
 
     public bool CanOpenSettings => !IsActive;
 
@@ -107,10 +121,17 @@ internal sealed class AdDisguiseMode
         return CurrentAd;
     }
 
+    public string CycleChromeStyle()
+    {
+        _chromeStyleIndex = (_chromeStyleIndex + 1) % ChromeStyles.Count;
+        return CurrentChromeStyle;
+    }
+
     public object ToScriptPayload()
         => new
         {
             active = IsActive,
+            chromeStyle = CurrentChromeStyle,
             source = CurrentAd.Source,
             badge = CurrentAd.Badge,
             title = CurrentAd.Title,
