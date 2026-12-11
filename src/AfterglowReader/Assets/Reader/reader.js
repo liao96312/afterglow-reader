@@ -18,6 +18,11 @@
   const scrollSpeed = document.getElementById('scroll-speed');
   const settingsConfirm = document.getElementById('settings-confirm');
   const settingsCancel = document.getElementById('settings-cancel');
+  const adChrome = document.getElementById('ad-chrome');
+  const adBadge = document.getElementById('ad-badge');
+  const adTitle = document.getElementById('ad-title');
+  const adSubtitle = document.getElementById('ad-subtitle');
+  const adCta = document.getElementById('ad-cta');
   const appLabel = document.getElementById('app-label');
   const toast = document.getElementById('toast');
   const readingProgress = document.getElementById('reading-progress');
@@ -49,6 +54,7 @@
   let committedSettings = null;
   let settingsSnapshot = null;
   let settingsAnchor = null;
+  let adDisguiseActive = false;
 
   const showToast = (message) => {
     if (!toast) return;
@@ -112,7 +118,7 @@
   chapters.addEventListener('pointerenter', showToolbar);
   chapters.addEventListener('pointerleave', scheduleToolbarHide);
   addEventListener('click', (event) => {
-    if (!document.body.classList.contains('toolbar-hidden') || event.clientY > 64 || event.target.closest('.window-resize-handle')) return;
+    if (adDisguiseActive || !document.body.classList.contains('toolbar-hidden') || event.clientY > 64 || event.target.closest('.window-resize-handle')) return;
     window.clearTimeout(toolbarRevealTimer);
     toolbarRevealTimer = window.setTimeout(() => {
       showToolbar();
@@ -187,6 +193,10 @@
     scrollSpeed.value = settings.scrollPixelsPerSecond || 220;
   };
   const beginSettings = () => {
+    if (adDisguiseActive) {
+      showToast('广告模式下不可调整设置。按 F9 退出');
+      return;
+    }
     if (!settingsSnapshot) {
       settingsSnapshot = { ...(committedSettings || readSettingsControls()) };
       settingsAnchor = window.captureCurrentAnchor?.() || null;
@@ -215,7 +225,13 @@
     if (close) settingsPanel.classList.add('hidden');
   };
   window.openSettings = beginSettings;
-  settingsToggle.onclick = () => settingsPanel.classList.contains('hidden') ? beginSettings() : cancelSettings();
+  settingsToggle.onclick = () => {
+    if (adDisguiseActive) {
+      showToast('广告模式下不可调整设置。按 F9 退出');
+      return;
+    }
+    settingsPanel.classList.contains('hidden') ? beginSettings() : cancelSettings();
+  };
   [fontFamily, fontSize, fontWeight, textColor, lineHeight, letterSpacing, scrollSpeed].forEach(control => control.addEventListener('input', previewSettings));
   opacity.addEventListener('input', previewSettings);
   opacityClear.onclick = () => {
@@ -244,9 +260,45 @@
     fontFamily.value = selected;
   };
   window.applyReaderSettings = (settings) => {
+    if (adDisguiseActive) {
+      committedSettings = { ...settings };
+      fillSettingsControls(settings);
+      return;
+    }
     committedSettings = { ...settings };
     fillSettingsControls(settings);
     applySettingsToPage(settings);
+  };
+
+  const paintAdChrome = (payload) => {
+    if (!adChrome) return;
+    const background = payload.background || '#c41e3a';
+    document.documentElement.style.setProperty('--ad-bg', background);
+    document.documentElement.style.setProperty('--ad-cta-bg', payload.ctaBackground || '#ffd24a');
+    document.documentElement.style.setProperty('--ad-cta-fg', payload.ctaForeground || '#7a3e00');
+    adBadge.textContent = payload.badge || '广告';
+    adTitle.textContent = payload.title || '';
+    adSubtitle.textContent = payload.subtitle || '';
+    adCta.textContent = payload.cta || '';
+  };
+
+  window.setAdDisguiseMode = (payload = {}) => {
+    adDisguiseActive = !!payload.active;
+    if (adDisguiseActive) {
+      if (!settingsPanel.classList.contains('hidden')) cancelSettings(true);
+      chapters.classList.add('hidden');
+      hideToolbar();
+      paintAdChrome(payload);
+      adChrome.classList.remove('hidden');
+      adChrome.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('ad-disguise');
+      showToast('广告模式 · 正文仍可滚动阅读');
+    } else {
+      adChrome.classList.add('hidden');
+      adChrome.setAttribute('aria-hidden', 'true');
+      document.body.classList.remove('ad-disguise');
+      if (committedSettings) applySettingsToPage(committedSettings);
+    }
   };
   autoScrollButton.onclick = () => {
     if (!autoScroll && scrollY >= Math.max(0, document.documentElement.scrollHeight - innerHeight - 2)) {
@@ -266,6 +318,7 @@
   };
 
   appLabel.addEventListener('pointerdown', postWindowAction({ type: 'beginWindowDrag' }));
+  document.getElementById('ad-header')?.addEventListener('pointerdown', postWindowAction({ type: 'beginWindowDrag' }));
   for (const handle of document.querySelectorAll('.window-resize-handle')) {
     handle.addEventListener('pointerdown', postWindowAction({
       type: 'beginWindowResize',
