@@ -19,10 +19,13 @@
   const settingsConfirm = document.getElementById('settings-confirm');
   const settingsCancel = document.getElementById('settings-cancel');
   const adChrome = document.getElementById('ad-chrome');
+  const adSource = document.getElementById('ad-source');
+  const adTitlebarBadge = document.getElementById('ad-titlebar-badge');
   const adBadge = document.getElementById('ad-badge');
   const adTitle = document.getElementById('ad-title');
   const adSubtitle = document.getElementById('ad-subtitle');
   const adCta = document.getElementById('ad-cta');
+  const adDismiss = document.getElementById('ad-dismiss');
   const appLabel = document.getElementById('app-label');
   const toast = document.getElementById('toast');
   const readingProgress = document.getElementById('reading-progress');
@@ -194,7 +197,6 @@
   };
   const beginSettings = () => {
     if (adDisguiseActive) {
-      showToast('广告模式下不可调整设置。按 F9 退出');
       return;
     }
     if (!settingsSnapshot) {
@@ -227,7 +229,6 @@
   window.openSettings = beginSettings;
   settingsToggle.onclick = () => {
     if (adDisguiseActive) {
-      showToast('广告模式下不可调整设置。按 F9 退出');
       return;
     }
     settingsPanel.classList.contains('hidden') ? beginSettings() : cancelSettings();
@@ -276,10 +277,14 @@
     document.documentElement.style.setProperty('--ad-bg', background);
     document.documentElement.style.setProperty('--ad-cta-bg', payload.ctaBackground || '#ffd24a');
     document.documentElement.style.setProperty('--ad-cta-fg', payload.ctaForeground || '#7a3e00');
-    adBadge.textContent = payload.badge || '广告';
+    if (adSource) adSource.textContent = payload.source || '热点资讯';
+    const badge = payload.badge || '广告';
+    if (adTitlebarBadge) adTitlebarBadge.textContent = badge;
+    adBadge.textContent = badge;
     adTitle.textContent = payload.title || '';
     adSubtitle.textContent = payload.subtitle || '';
     adCta.textContent = payload.cta || '';
+    if (adDismiss) adDismiss.textContent = payload.dismiss || '今日不再显示';
   };
 
   window.setAdDisguiseMode = (payload = {}) => {
@@ -288,11 +293,12 @@
       if (!settingsPanel.classList.contains('hidden')) cancelSettings(true);
       chapters.classList.add('hidden');
       hideToolbar();
+      if (toast) toast.hidden = true;
+      if (readingProgress) readingProgress.hidden = true;
       paintAdChrome(payload);
       adChrome.classList.remove('hidden');
       adChrome.setAttribute('aria-hidden', 'false');
       document.body.classList.add('ad-disguise');
-      showToast('广告模式 · 正文仍可滚动阅读');
     } else {
       adChrome.classList.add('hidden');
       adChrome.setAttribute('aria-hidden', 'true');

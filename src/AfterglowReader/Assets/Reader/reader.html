@@ -7,13 +7,25 @@
 <body>
   <main id="reader">
     <header id="ad-chrome" class="hidden" aria-hidden="true">
-      <div id="ad-header" data-window-action title="按住拖动窗口">
-        <span id="ad-badge">广告</span>
-        <span id="ad-title">限时秒杀 · 仅剩 2 小时</span>
+      <div id="ad-top">
+        <div id="ad-titlebar" data-window-action title="">
+          <span id="ad-source-icon" aria-hidden="true"></span>
+          <span id="ad-source">热点资讯</span>
+          <span id="ad-titlebar-badge">广告</span>
+          <button id="ad-close" type="button" tabindex="-1" aria-hidden="true">×</button>
+        </div>
+        <div id="ad-promo">
+          <div id="ad-promo-main">
+            <span id="ad-badge">广告</span>
+            <span id="ad-title">限时秒杀 · 仅剩 2 小时</span>
+            <span id="ad-subtitle">爆款办公椅低至 3 折，手慢无</span>
+          </div>
+          <button id="ad-cta" type="button" tabindex="-1">立即抢购</button>
+        </div>
       </div>
-      <div id="ad-subheader">
-        <span id="ad-subtitle">爆款办公椅低至 3 折，手慢无</span>
-        <button id="ad-cta" type="button" tabindex="-1">立即抢购</button>
+      <div id="ad-footer">
+        <span id="ad-dismiss">今日不再显示</span>
+        <span id="ad-more">详情 ›</span>
       </div>
     </header>
     <header id="toolbar" aria-label="阅读工具栏">

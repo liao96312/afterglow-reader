@@ -652,7 +652,6 @@ public partial class MainWindow : Window
     {
         if (!_adDisguise.CanOpenSettings)
         {
-            ShowStatus("广告模式下不可调整设置。按 F9 退出。", 2500);
             return;
         }
 
@@ -660,6 +659,12 @@ public partial class MainWindow : Window
         {
             _ = ReaderView.CoreWebView2.ExecuteScriptAsync("window.openSettings?.();");
         }
+    }
+
+    private void HideStatus()
+    {
+        _statusHideTimer?.Stop();
+        StatusPanel.Visibility = Visibility.Collapsed;
     }
 
     private void ShowStatus(string message, int hideAfterMilliseconds = 0)
@@ -887,10 +892,13 @@ public partial class MainWindow : Window
         }
 
         _adDisguise.Enter(new WindowGeometrySnapshot(Left, Top, Width, Height, Topmost));
+        Width = AdDisguiseMode.PopupWidth;
+        Height = AdDisguiseMode.PopupHeight;
         PositionBottomRight();
         Topmost = true;
+        // Stay silent while disguised — mode/hotkey hints would give the reader away.
+        HideStatus();
         _ = ApplyAdDisguiseAsync();
-        ShowStatus("广告模式已开启 · 再按 F9 退出", 2500);
     }
 
     private async Task ApplyAdDisguiseAsync()

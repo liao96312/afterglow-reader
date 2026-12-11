@@ -76,7 +76,18 @@ public sealed class AdDisguiseModeTests
 
         Assert.True(root.GetProperty("active").GetBoolean());
         Assert.Equal("限时秒杀 · 仅剩 2 小时", root.GetProperty("title").GetString());
+        Assert.Equal("热点资讯", root.GetProperty("source").GetString());
         Assert.Equal("广告", root.GetProperty("badge").GetString());
+        Assert.Equal("今日不再显示", root.GetProperty("dismiss").GetString());
         Assert.Equal("#c41e3a", root.GetProperty("background").GetString());
+    }
+
+    [Fact]
+    public void Catalog_UsesCornerPopupSourceNames()
+    {
+        Assert.Equal(new[] { "热点资讯", "今日推荐", "精选优惠" },
+            AdDisguiseMode.Catalog.Select(ad => ad.Source).ToArray());
+        Assert.Equal(460, AdDisguiseMode.PopupWidth);
+        Assert.Equal(360, AdDisguiseMode.PopupHeight);
     }
 }
