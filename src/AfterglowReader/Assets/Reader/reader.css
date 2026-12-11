@@ -106,10 +106,7 @@ html.dragging, html.dragging * { cursor: grabbing !important; user-select: none 
 
 /* Hotnews strip + CTA are hidden in promo skin; shown only for hotnews. */
 #ad-hotnews-strip { display: none; align-items: stretch; gap: 10px; padding: 10px 12px 8px; background: #fff; border-bottom: 1px solid #e8e8e8; pointer-events: none; }
-#ad-hotnews-thumb { flex: 0 0 auto; width: 72px; height: 72px; border-radius: 2px; background:
-  radial-gradient(circle at 50% 38%, #f0c2a0 0 14px, transparent 15px),
-  radial-gradient(circle at 50% 78%, #e85d3a 0 28px, transparent 29px),
-  linear-gradient(180deg, #eceff3, #d7dbe2); box-shadow: inset 0 0 0 1px #0001; }
+#ad-hotnews-thumb { flex: 0 0 auto; display: block; width: 72px; height: 72px; border-radius: 2px; object-fit: cover; background: #fff; box-shadow: inset 0 0 0 1px #0001; }
 #ad-hotnews-copy { flex: 1 1 auto; min-width: 0; display: grid; align-content: center; gap: 6px; }
 #ad-hotnews-title { color: #1a1a1a; font-size: 14px; font-weight: 700; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #ad-hotnews-subtitle { color: #777; font-size: 12px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
