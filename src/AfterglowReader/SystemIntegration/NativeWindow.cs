@@ -17,6 +17,7 @@ internal static class NativeWindow
     internal const uint ModControl = 0x0002;
     internal const uint VkF7 = 0x76;
     internal const uint VkF8 = 0x77;
+    internal const uint VkF9 = 0x78;
     internal const uint VkTab = 0x09;
     internal const uint SwpNoActivate = 0x0010;
     internal const uint SwpShowWindow = 0x0040;
@@ -51,6 +52,9 @@ internal static class NativeWindow
 
     internal static bool RegisterAutoScrollHotKey(IntPtr hwnd, int id)
         => RegisterHotKey(hwnd, id, ModNoRepeat, VkF7);
+
+    internal static bool RegisterAdDisguiseHotKey(IntPtr hwnd, int id)
+        => RegisterHotKey(hwnd, id, ModNoRepeat, VkF9);
 
     internal static void UnregisterBossHotKey(IntPtr hwnd, int id)
         => UnregisterHotKey(hwnd, id);

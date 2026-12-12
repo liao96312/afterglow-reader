@@ -25,8 +25,8 @@
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\Reader\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="$(NuGetPackageRoot)microsoft.windows.sdk.net.ref\10.0.26100.84\lib\net8.0\Microsoft.Windows.SDK.NET.dll" Link="Microsoft.Windows.SDK.NET.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="$(NuGetPackageRoot)microsoft.windows.sdk.net.ref\10.0.26100.84\lib\net8.0\WinRT.Runtime.dll" Link="WinRT.Runtime.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(NuGetPackageRoot)microsoft.windows.sdk.net.ref\10.0.26100.84\lib\net8.0\Microsoft.Windows.SDK.NET.dll" Link="Microsoft.Windows.SDK.NET.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('$(NuGetPackageRoot)microsoft.windows.sdk.net.ref\10.0.26100.84\lib\net8.0\Microsoft.Windows.SDK.NET.dll')" />
+    <Content Include="$(NuGetPackageRoot)microsoft.windows.sdk.net.ref\10.0.26100.84\lib\net8.0\WinRT.Runtime.dll" Link="WinRT.Runtime.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('$(NuGetPackageRoot)microsoft.windows.sdk.net.ref\10.0.26100.84\lib\net8.0\WinRT.Runtime.dll')" />
   </ItemGroup>
 
 </Project>

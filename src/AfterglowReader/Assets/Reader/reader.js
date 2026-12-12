@@ -18,6 +18,19 @@
   const scrollSpeed = document.getElementById('scroll-speed');
   const settingsConfirm = document.getElementById('settings-confirm');
   const settingsCancel = document.getElementById('settings-cancel');
+  const adChrome = document.getElementById('ad-chrome');
+  const adSource = document.getElementById('ad-source');
+  const adTitlebarBadge = document.getElementById('ad-titlebar-badge');
+  const adBadge = document.getElementById('ad-badge');
+  const adTitle = document.getElementById('ad-title');
+  const adSubtitle = document.getElementById('ad-subtitle');
+  const adCta = document.getElementById('ad-cta');
+  const adDismiss = document.getElementById('ad-dismiss');
+  const adTitlebar = document.getElementById('ad-titlebar');
+  const adStyleSwitch = document.getElementById('ad-style-switch');
+  const adHotnewsTitle = document.getElementById('ad-hotnews-title');
+  const adHotnewsSubtitle = document.getElementById('ad-hotnews-subtitle');
+  const adHotnewsCta = document.getElementById('ad-hotnews-cta');
   const appLabel = document.getElementById('app-label');
   const toast = document.getElementById('toast');
   const readingProgress = document.getElementById('reading-progress');
@@ -49,6 +62,12 @@
   let committedSettings = null;
   let settingsSnapshot = null;
   let settingsAnchor = null;
+  let adDisguiseActive = false;
+  // Reading position kept across F9 enter / style switch / F9 exit (see captureAdLayoutAnchor).
+  let adLayoutAnchor = null;
+  let adLayoutRestoreToken = 0;
+  let adLayoutRestoreUntil = 0;
+  let adChromeStateBeforeAd = null;
 
   const showToast = (message) => {
     if (!toast) return;
@@ -112,7 +131,7 @@
   chapters.addEventListener('pointerenter', showToolbar);
   chapters.addEventListener('pointerleave', scheduleToolbarHide);
   addEventListener('click', (event) => {
-    if (!document.body.classList.contains('toolbar-hidden') || event.clientY > 64 || event.target.closest('.window-resize-handle')) return;
+    if (adDisguiseActive || !document.body.classList.contains('toolbar-hidden') || event.clientY > 64 || event.target.closest('.window-resize-handle')) return;
     window.clearTimeout(toolbarRevealTimer);
     toolbarRevealTimer = window.setTimeout(() => {
       showToolbar();
@@ -187,6 +206,9 @@
     scrollSpeed.value = settings.scrollPixelsPerSecond || 220;
   };
   const beginSettings = () => {
+    if (adDisguiseActive) {
+      return;
+    }
     if (!settingsSnapshot) {
       settingsSnapshot = { ...(committedSettings || readSettingsControls()) };
       settingsAnchor = window.captureCurrentAnchor?.() || null;
@@ -215,7 +237,12 @@
     if (close) settingsPanel.classList.add('hidden');
   };
   window.openSettings = beginSettings;
-  settingsToggle.onclick = () => settingsPanel.classList.contains('hidden') ? beginSettings() : cancelSettings();
+  settingsToggle.onclick = () => {
+    if (adDisguiseActive) {
+      return;
+    }
+    settingsPanel.classList.contains('hidden') ? beginSettings() : cancelSettings();
+  };
   [fontFamily, fontSize, fontWeight, textColor, lineHeight, letterSpacing, scrollSpeed].forEach(control => control.addEventListener('input', previewSettings));
   opacity.addEventListener('input', previewSettings);
   opacityClear.onclick = () => {
@@ -244,9 +271,272 @@
     fontFamily.value = selected;
   };
   window.applyReaderSettings = (settings) => {
+    if (adDisguiseActive) {
+      committedSettings = { ...settings };
+      fillSettingsControls(settings);
+      return;
+    }
     committedSettings = { ...settings };
     fillSettingsControls(settings);
     applySettingsToPage(settings);
+  };
+
+  const applyAdChromeStyle = (style) => {
+    const next = style === 'hotnews' ? 'hotnews' : 'promo';
+    if (!adChrome) return next;
+    adChrome.classList.remove('ad-style-promo', 'ad-style-hotnews');
+    adChrome.classList.add(`ad-style-${next}`);
+    document.body.classList.remove('ad-style-promo', 'ad-style-hotnews');
+    if (adDisguiseActive) document.body.classList.add(`ad-style-${next}`);
+    return next;
+  };
+
+  const paintAdChrome = (payload) => {
+    if (!adChrome) return;
+    const background = payload.background || '#c41e3a';
+    document.documentElement.style.setProperty('--ad-bg', background);
+    document.documentElement.style.setProperty('--ad-cta-bg', payload.ctaBackground || '#ffd24a');
+    document.documentElement.style.setProperty('--ad-cta-fg', payload.ctaForeground || '#7a3e00');
+    if (adSource) adSource.textContent = payload.source || '热点资讯';
+    const badge = payload.badge || '广告';
+    if (adTitlebarBadge) adTitlebarBadge.textContent = badge;
+    adBadge.textContent = badge;
+    const title = payload.title || '';
+    const subtitle = payload.subtitle || '';
+    adTitle.textContent = title;
+    adSubtitle.textContent = subtitle;
+    adCta.textContent = payload.cta || '';
+    if (adDismiss) adDismiss.textContent = payload.dismiss || '今日不再显示';
+    if (adHotnewsTitle) adHotnewsTitle.textContent = title;
+    if (adHotnewsSubtitle) adHotnewsSubtitle.textContent = subtitle;
+    if (adHotnewsCta) adHotnewsCta.textContent = payload.cta ? `${payload.cta.replace(/[›>]\s*$/, '').trim()} ›` : '立即查看 ›';
+    applyAdChromeStyle(payload.chromeStyle);
+  };
+
+  const requestCycleAdChromeStyle = () => {
+    if (!adDisguiseActive) return;
+    window.chrome?.webview?.postMessage(JSON.stringify({ type: 'cycleAdChromeStyle' }));
+  };
+
+  // Top of the area where text is actually readable: under the toolbar strip normally, under the
+  // ad title/promo band (and above the ad footer) while disguised.
+  const readingViewport = () => {
+    if (adDisguiseActive && adChrome && !adChrome.classList.contains('hidden')) {
+      const top = document.getElementById('ad-top');
+      const footer = document.getElementById('ad-footer');
+      const topEdge = top ? top.getBoundingClientRect().bottom : 0;
+      let bottomEdge = innerHeight;
+      if (footer && getComputedStyle(footer).display !== 'none') {
+        bottomEdge = Math.min(bottomEdge, footer.getBoundingClientRect().top);
+      }
+      return { top: topEdge, bottom: bottomEdge };
+    }
+    const reader = document.getElementById('reader');
+    const paddingTop = reader ? parseFloat(getComputedStyle(reader).paddingTop) || 0 : 0;
+    return { top: paddingTop, bottom: innerHeight };
+  };
+
+  // Anchor = the text line at the top of the readable area, identified by paragraph + character
+  // offset (stable across reflow when the window shrinks/widens), plus that line's distance from
+  // the readable-area top. Falls back to the paragraph box, then to scrollY.
+  const captureAdLayoutAnchor = () => {
+    const view = readingViewport();
+    // At the very top there is nothing above to anchor to (and the book title <h1> has no paragraph
+    // id), so keep the top itself.
+    const anchor = { scrollY, atTop: scrollY <= 0.5, paragraphId: null, charOffset: 0, lineOffset: 0, paragraphTop: 0, hasLine: false };
+    const paragraphs = [...content.querySelectorAll('[data-paragraph-id]')];
+    const paragraph = paragraphs.find(node => node.getBoundingClientRect().bottom > view.top + 1);
+    if (!paragraph) return anchor;
+    anchor.paragraphId = paragraph.dataset.paragraphId;
+    anchor.paragraphTop = paragraph.getBoundingClientRect().top - view.top;
+    const rect = content.getBoundingClientRect();
+    const x = Math.min(Math.max(rect.left + 24, 1), Math.max(1, innerWidth - 2));
+    const y = Math.min(Math.max(view.top + 2, 1), Math.max(1, innerHeight - 2));
+    let range = null;
+    try {
+      if (document.caretRangeFromPoint) range = document.caretRangeFromPoint(x, y);
+      else if (document.caretPositionFromPoint) {
+        const position = document.caretPositionFromPoint(x, y);
+        if (position) {
+          range = document.createRange();
+          range.setStart(position.offsetNode, position.offset);
+          range.collapse(true);
+        }
+      }
+    } catch { range = null; }
+    if (range && range.startContainer.nodeType === Node.TEXT_NODE && paragraph.contains(range.startContainer)) {
+      const lineRect = range.getClientRects()[0] || range.getBoundingClientRect();
+      if (lineRect && (lineRect.height || lineRect.top)) {
+        const probe = document.createRange();
+        probe.selectNodeContents(paragraph);
+        try {
+          probe.setEnd(range.startContainer, range.startOffset);
+          anchor.charOffset = probe.toString().length;
+          anchor.lineOffset = lineRect.top - view.top;
+          anchor.hasLine = true;
+        } catch { anchor.hasLine = false; }
+      }
+    }
+    return anchor;
+  };
+
+  const textPositionAt = (root, charOffset) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let remaining = charOffset;
+    let node = walker.nextNode();
+    let last = null;
+    while (node) {
+      const length = node.textContent.length;
+      if (remaining <= length) return { node, offset: remaining };
+      remaining -= length;
+      last = node;
+      node = walker.nextNode();
+    }
+    return last ? { node: last, offset: last.textContent.length } : null;
+  };
+
+  const lineRectAt = (position) => {
+    const range = document.createRange();
+    range.setStart(position.node, position.offset);
+    range.collapse(true);
+    let rect = range.getClientRects()[0];
+    if ((!rect || !rect.height) && position.offset < position.node.textContent.length) {
+      range.setEnd(position.node, position.offset + 1);
+      rect = range.getClientRects()[0];
+    }
+    if ((!rect || !rect.height) && position.offset > 0) {
+      range.setStart(position.node, position.offset - 1);
+      range.setEnd(position.node, position.offset);
+      rect = range.getClientRects()[0];
+    }
+    return rect && (rect.height || rect.top) ? rect : null;
+  };
+
+  const restoreAdLayoutAnchor = (anchor) => {
+    if (!anchor) return;
+    if (raf && !autoScroll) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    }
+    if (anchor.atTop) {
+      if (scrollY !== 0) scrollTo(0, 0);
+      targetScroll = scrollY;
+      return;
+    }
+    let delta = null;
+    const paragraph = anchor.paragraphId
+      ? content.querySelector(`[data-paragraph-id="${CSS.escape(anchor.paragraphId)}"]`)
+      : null;
+    const view = readingViewport();
+    if (paragraph && anchor.hasLine) {
+      const position = textPositionAt(paragraph, anchor.charOffset);
+      const rect = position ? lineRectAt(position) : null;
+      if (rect) delta = rect.top - (view.top + anchor.lineOffset);
+    }
+    if (delta === null && paragraph) {
+      delta = paragraph.getBoundingClientRect().top - (view.top + anchor.paragraphTop);
+    }
+    if (delta === null) delta = anchor.scrollY - scrollY;
+    if (Math.abs(delta) > 0.5) scrollBy(0, delta);
+    targetScroll = scrollY;
+  };
+
+  // Re-apply the anchor now and again over the next frames / short delay, because the WPF window
+  // resize reaches the WebView asynchronously after the script runs.
+  const scheduleAdLayoutRestore = () => {
+    if (!adLayoutAnchor) return;
+    const token = ++adLayoutRestoreToken;
+    adLayoutRestoreUntil = performance.now() + 600;
+    const run = () => {
+      if (token !== adLayoutRestoreToken || !adLayoutAnchor) return;
+      restoreAdLayoutAnchor(adLayoutAnchor);
+    };
+    run();
+    requestAnimationFrame(run);
+    requestAnimationFrame(() => requestAnimationFrame(run));
+    window.setTimeout(run, 80);
+    window.setTimeout(run, 250);
+    window.setTimeout(() => {
+      if (token !== adLayoutRestoreToken) return;
+      run();
+      adLayoutAnchor = null;
+      adLayoutRestoreUntil = 0;
+    }, 600);
+  };
+
+  const cancelAdLayoutRestore = () => {
+    if (!adLayoutAnchor) return;
+    adLayoutRestoreToken++;
+    adLayoutAnchor = null;
+    adLayoutRestoreUntil = 0;
+  };
+
+  // Called by the host BEFORE it resizes/moves the window for F9 enter or exit, so the anchor
+  // reflects the layout the user was actually reading.
+  window.prepareAdDisguiseLayoutChange = () => {
+    adLayoutRestoreToken++;
+    adLayoutAnchor = captureAdLayoutAnchor();
+    if (!adDisguiseActive) {
+      adChromeStateBeforeAd = {
+        toolbarHidden: document.body.classList.contains('toolbar-hidden'),
+        settingsOpen: !settingsPanel.classList.contains('hidden'),
+        chaptersOpen: !chapters.classList.contains('hidden')
+      };
+    }
+    return true;
+  };
+
+  addEventListener('resize', () => {
+    if (adLayoutAnchor && performance.now() <= adLayoutRestoreUntil) restoreAdLayoutAnchor(adLayoutAnchor);
+  });
+
+  window.setAdDisguiseMode = (payload = {}) => {
+    const nextActive = !!payload.active;
+    if (nextActive && adDisguiseActive) {
+      // Style switch (⌄ / F6): padding differs per skin, so keep the same text line in view.
+      adLayoutRestoreToken++;
+      adLayoutAnchor = captureAdLayoutAnchor();
+      paintAdChrome(payload);
+      applyAdChromeStyle(payload.chromeStyle);
+      scheduleAdLayoutRestore();
+      return;
+    }
+    adDisguiseActive = nextActive;
+    if (adDisguiseActive) {
+      // Only remember chrome visibility here if the host did not prepare beforehand.
+      if (!adChromeStateBeforeAd) {
+        adChromeStateBeforeAd = {
+          toolbarHidden: document.body.classList.contains('toolbar-hidden'),
+          settingsOpen: !settingsPanel.classList.contains('hidden'),
+          chaptersOpen: !chapters.classList.contains('hidden')
+        };
+      }
+      // Do not cancel settings, close the directory or hide the toolbar state: the ad CSS hides
+      // them visually, and cancelling would revert an unconfirmed settings preview.
+      window.clearTimeout(toolbarRevealTimer);
+      window.clearTimeout(toolbarHideTimer);
+      if (toast) toast.hidden = true;
+      if (readingProgress) readingProgress.hidden = true;
+      paintAdChrome(payload);
+      adChrome.classList.remove('hidden');
+      adChrome.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('ad-disguise');
+      applyAdChromeStyle(payload.chromeStyle);
+      scheduleAdLayoutRestore();
+    } else {
+      adChrome.classList.add('hidden');
+      adChrome.setAttribute('aria-hidden', 'true');
+      document.body.classList.remove('ad-disguise', 'ad-style-promo', 'ad-style-hotnews');
+      // Background/settings are left untouched: ad mode never changes them any more.
+      if (adChromeStateBeforeAd) {
+        settingsPanel.classList.toggle('hidden', !adChromeStateBeforeAd.settingsOpen);
+        chapters.classList.toggle('hidden', !adChromeStateBeforeAd.chaptersOpen);
+        document.body.classList.toggle('toolbar-hidden', adChromeStateBeforeAd.toolbarHidden);
+        if (!adChromeStateBeforeAd.toolbarHidden && !adChromeStateBeforeAd.settingsOpen) scheduleToolbarHide();
+        adChromeStateBeforeAd = null;
+      }
+      scheduleAdLayoutRestore();
+    }
   };
   autoScrollButton.onclick = () => {
     if (!autoScroll && scrollY >= Math.max(0, document.documentElement.scrollHeight - innerHeight - 2)) {
@@ -266,6 +556,19 @@
   };
 
   appLabel.addEventListener('pointerdown', postWindowAction({ type: 'beginWindowDrag' }));
+  adTitlebar?.addEventListener('pointerdown', (event) => {
+    if (event.target.closest('#ad-style-switch')) return;
+    postWindowAction({ type: 'beginWindowDrag' })(event);
+  });
+  adStyleSwitch?.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  adStyleSwitch?.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    requestCycleAdChromeStyle();
+  });
   for (const handle of document.querySelectorAll('.window-resize-handle')) {
     handle.addEventListener('pointerdown', postWindowAction({
       type: 'beginWindowResize',
@@ -448,6 +751,7 @@
 
   addEventListener('wheel', (event) => {
     if (event.ctrlKey) return;
+    cancelAdLayoutRestore();
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
     const delta = event.deltaY * unit;
     if (event.deltaMode === 0 && Math.abs(delta) < 40) return;
@@ -476,6 +780,7 @@
     const dy = event.clientY - dragState.startY;
     if (!dragState.active && Math.hypot(dx, dy) < 6) return;
     dragState.active = true;
+    cancelAdLayoutRestore();
     setAutoScrollState(false);
     document.documentElement.classList.add('dragging');
     targetScroll = clampTarget(dragState.startScroll - dy);
@@ -495,6 +800,12 @@
 
   addEventListener('keydown', (event) => {
     if (event.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
+    if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', ' ', 'Home', 'End'].includes(event.key)) cancelAdLayoutRestore();
+    if (adDisguiseActive && event.key === 'F6') {
+      requestCycleAdChromeStyle();
+      event.preventDefault();
+      return;
+    }
     if (!autoScroll) {
       if (raf && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(event.key)) {
         cancelAnimationFrame(raf);

@@ -13,6 +13,14 @@ public sealed class ReaderBridgeTests
     }
 
     [Fact]
+    public void Parse_CycleAdChromeStyleMessage()
+    {
+        var message = ReaderBridge.Parse("{\"type\":\"cycleAdChromeStyle\"}");
+
+        Assert.IsType<CycleAdChromeStyleMessage>(message);
+    }
+
+    [Fact]
     public void Parse_UnknownMessage_IsIgnored()
     {
         var message = ReaderBridge.Parse("{\"type\":\"futureMessage\"}");

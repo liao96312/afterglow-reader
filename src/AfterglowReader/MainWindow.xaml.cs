@@ -28,11 +28,14 @@ public partial class MainWindow : Window
     private const int BossHotKeyId = 1001;
     private const int AutoScrollHotKeyId = 1002;
     private const int CtrlTabBossHotKeyId = 1003;
+    private const int AdDisguiseHotKeyId = 1004;
     private HwndSource? _hwndSource;
     private TrayService? _tray;
     private bool _bossHotKeyRegistered;
     private bool _autoScrollHotKeyRegistered;
     private bool _ctrlTabBossHotKeyRegistered;
+    private bool _adDisguiseHotKeyRegistered;
+    private readonly AdDisguiseMode _adDisguise = new();
     private bool _isHidden;
     private bool _clickThrough;
     private ReaderInteractionState _readerInteractionState = ReaderInteractionState.Hidden;
@@ -86,9 +89,10 @@ public partial class MainWindow : Window
         _bossHotKeyRegistered = PlatformNativeWindow.RegisterBossHotKey(hwnd, BossHotKeyId);
         _autoScrollHotKeyRegistered = PlatformNativeWindow.RegisterAutoScrollHotKey(hwnd, AutoScrollHotKeyId);
         _ctrlTabBossHotKeyRegistered = PlatformNativeWindow.RegisterCtrlTabBossHotKey(hwnd, CtrlTabBossHotKeyId);
-        App.LogDiagnostic("HotKey", $"CtrlTab={_ctrlTabBossHotKeyRegistered}; F8={_bossHotKeyRegistered}; F7={_autoScrollHotKeyRegistered}");
+        _adDisguiseHotKeyRegistered = PlatformNativeWindow.RegisterAdDisguiseHotKey(hwnd, AdDisguiseHotKeyId);
+        App.LogDiagnostic("HotKey", $"CtrlTab={_ctrlTabBossHotKeyRegistered}; F8={_bossHotKeyRegistered}; F7={_autoScrollHotKeyRegistered}; F9={_adDisguiseHotKeyRegistered}");
         StatusText.Text = _bossHotKeyRegistered || _ctrlTabBossHotKeyRegistered
-            ? "F8 隐藏/恢复 · 正在初始化 WebView2…"
+            ? "F8 隐藏/恢复 · F9 广告模式 · 正在初始化 WebView2…"
             : "F8 注册失败 · 正在初始化 WebView2…";
     }
 
@@ -180,6 +184,11 @@ public partial class MainWindow : Window
         else if (message == PlatformNativeWindow.WmHotKey && wParam.ToInt32() == AutoScrollHotKeyId)
         {
             ToggleAutoScroll();
+            handled = true;
+        }
+        else if (message == PlatformNativeWindow.WmHotKey && wParam.ToInt32() == AdDisguiseHotKeyId)
+        {
+            ToggleAdDisguiseMode();
             handled = true;
         }
         else if (message == PlatformNativeWindow.WmShowReader)
@@ -641,10 +650,21 @@ public partial class MainWindow : Window
 
     private void ShowSettingsPlaceholder()
     {
+        if (!_adDisguise.CanOpenSettings)
+        {
+            return;
+        }
+
         if (ReaderView.CoreWebView2 is not null)
         {
             _ = ReaderView.CoreWebView2.ExecuteScriptAsync("window.openSettings?.();");
         }
+    }
+
+    private void HideStatus()
+    {
+        _statusHideTimer?.Stop();
+        StatusPanel.Visibility = Visibility.Collapsed;
     }
 
     private void ShowStatus(string message, int hideAfterMilliseconds = 0)
@@ -686,6 +706,7 @@ public partial class MainWindow : Window
         {
             _bookLoadCts?.Cancel();
             await SaveProgressNowAsync();
+            RestorePreAdDisguiseGeometry();
             await SaveWindowSettingsAsync();
             App.LogDiagnostic("Shutdown", "state saved");
         }
@@ -718,6 +739,12 @@ public partial class MainWindow : Window
 
     private async Task HandleSettingsChangedAsync(SettingsChangedMessage settings)
     {
+        if (!_adDisguise.CanChangeSettings)
+        {
+            App.LogDiagnostic("Settings", "ignored while ad disguise is active");
+            return;
+        }
+
         await CaptureCurrentProgressAsync();
         _settings = (_settings with
         {
@@ -777,6 +804,10 @@ public partial class MainWindow : Window
         {
             PlatformNativeWindow.UnregisterBossHotKey(hwnd, CtrlTabBossHotKeyId);
         }
+        if (_adDisguiseHotKeyRegistered)
+        {
+            PlatformNativeWindow.UnregisterBossHotKey(hwnd, AdDisguiseHotKeyId);
+        }
 
         _hwndSource?.RemoveHook(WindowMessageHook);
         _statusHideTimer?.Stop();
@@ -831,6 +862,107 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool _adDisguiseTogglePending;
+
+    private async void ToggleAdDisguiseMode()
+    {
+        if (_shutdownRequested || _adDisguiseTogglePending)
+        {
+            return;
+        }
+
+        _adDisguiseTogglePending = true;
+        try
+        {
+            await ToggleAdDisguiseModeAsync();
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            App.LogDiagnostic("AdDisguise", $"toggle failed: {exception.Message}");
+        }
+        finally
+        {
+            _adDisguiseTogglePending = false;
+        }
+    }
+
+    private async Task ToggleAdDisguiseModeAsync()
+    {
+        // Capture the reading position while the current layout is still on screen; the resize
+        // below (and the ad padding change in the page) would otherwise move the visible text.
+        await PrepareAdDisguiseLayoutChangeAsync();
+
+        if (_adDisguise.IsActive)
+        {
+            var snapshot = _adDisguise.Exit();
+            if (snapshot is not null)
+            {
+                Left = snapshot.Left;
+                Top = snapshot.Top;
+                Width = snapshot.Width;
+                Height = snapshot.Height;
+                Topmost = snapshot.Topmost;
+            }
+
+            _adDisguise.AdvanceAd();
+            await ApplyAdDisguiseAsync();
+            ShowStatus("已退出广告模式。", 2000);
+            return;
+        }
+
+        if (_isHidden)
+        {
+            ShowWithoutActivation();
+        }
+
+        _adDisguise.Enter(new WindowGeometrySnapshot(Left, Top, Width, Height, Topmost));
+        Width = AdDisguiseMode.PopupWidth;
+        Height = AdDisguiseMode.PopupHeight;
+        PositionBottomRight();
+        Topmost = true;
+        // Stay silent while disguised — mode/hotkey hints would give the reader away.
+        HideStatus();
+        _ = ApplyAdDisguiseAsync();
+    }
+
+    // Quitting while disguised must not persist the 460×360 popup as the user's reader window.
+    private void RestorePreAdDisguiseGeometry()
+    {
+        if (!_adDisguise.IsActive || _adDisguise.Snapshot is not { } snapshot)
+        {
+            return;
+        }
+
+        Left = snapshot.Left;
+        Top = snapshot.Top;
+        Width = snapshot.Width;
+        Height = snapshot.Height;
+        Topmost = snapshot.Topmost;
+    }
+
+    private async Task PrepareAdDisguiseLayoutChangeAsync()
+    {
+        if (ReaderView.CoreWebView2 is null || !_readerReady.Task.IsCompleted)
+        {
+            return;
+        }
+
+        await ReaderView.CoreWebView2.ExecuteScriptAsync("window.prepareAdDisguiseLayoutChange?.();");
+    }
+
+    private async Task ApplyAdDisguiseAsync()
+    {
+        if (ReaderView.CoreWebView2 is null || !_readerReady.Task.IsCompleted)
+        {
+            return;
+        }
+
+        var payload = JsonSerializer.Serialize(
+            _adDisguise.ToScriptPayload(),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        await ReaderView.CoreWebView2.ExecuteScriptAsync($"window.setAdDisguiseMode?.({payload});");
+    }
+
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs args)
     {
         args.Cancel = !IsReaderNavigation(args.Uri);
@@ -867,6 +999,10 @@ public partial class MainWindow : Window
             _recoveryReady = null;
             await ApplySystemFontsAsync();
             await ApplyReaderSettingsAsync();
+            if (_adDisguise.IsActive)
+            {
+                await ApplyAdDisguiseAsync();
+            }
             if (!string.IsNullOrWhiteSpace(currentPath))
             {
                 await OpenBookAsync(currentPath, restoringLastBook: false);
@@ -915,6 +1051,13 @@ public partial class MainWindow : Window
                     break;
                 case ReaderPointerEnteredMessage:
                     RequestReaderInteractionFocus();
+                    break;
+                case CycleAdChromeStyleMessage:
+                    if (_adDisguise.IsActive)
+                    {
+                        _adDisguise.CycleChromeStyle();
+                        _ = ApplyAdDisguiseAsync();
+                    }
                     break;
                 case SettingsChangedMessage settings:
                     _ = HandleSettingsChangedAsync(settings);
