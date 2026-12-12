@@ -13,7 +13,7 @@
     <AssemblyName>AfterglowReader.Setup</AssemblyName>
     <RootNamespace>AfterglowReader.Setup</RootNamespace>
     <ApplicationIcon>..\AfterglowReader\Assets\afterglow.ico</ApplicationIcon>
-    <Version>1.0.1</Version>
+    <Version>1.0.2</Version>
     <Product>余光阅读器</Product>
     <AssemblyTitle>余光阅读器 安装程序</AssemblyTitle>
   </PropertyGroup>

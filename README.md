@@ -23,7 +23,7 @@
 ## 快速开始
 
 从 [Releases](https://github.com/liao96312/afterglow-reader/releases/latest) 下载
-[`AfterglowReader-Setup-1.0.1.exe`](https://github.com/liao96312/afterglow-reader/releases/download/v1.0.1/AfterglowReader-Setup-1.0.1.exe) 直接双击运行：
+[`AfterglowReader-Setup-1.0.2.exe`](https://github.com/liao96312/afterglow-reader/releases/download/v1.0.2/AfterglowReader-Setup-1.0.2.exe) 直接双击运行：
 
 - 默认安装到 `%LocalAppData%\AfterglowReader`，只写入当前用户，不需要管理员权限；
 - 自动创建开始菜单和桌面快捷方式，并在“设置 → 应用 → 已安装的应用”中登记卸载项；
@@ -61,11 +61,11 @@ $dotnet = Join-Path $env:LOCALAPPDATA 'dotnet\dotnet.exe'
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build-installer.ps1
-# 输出 artifacts\AfterglowReader-Setup-1.0.1.exe
+# 输出 artifacts\AfterglowReader-Setup-1.0.2.exe
 ```
 
 安装器源码在 `src/AfterglowReader.Setup`，程序负载以 `payload.zip` 嵌入；支持静默安装
-`AfterglowReader-Setup-1.0.1.exe --silent --dir=<路径>` 与静默卸载 `Uninstall.exe --uninstall --silent`。
+`AfterglowReader-Setup-1.0.2.exe --silent --dir=<路径>` 与静默卸载 `Uninstall.exe --uninstall --silent`。
 详细开发路线见 [todolist.md](todolist.md)。
 
 ## 目录结构
