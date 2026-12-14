@@ -62,7 +62,13 @@
     </section>
     <div id="reader-body">
       <aside id="directory" aria-label="章节目录">
-        <nav id="chapters" aria-label="chapters"></nav>
+        <nav id="chapters" aria-label="章节目录">
+          <form id="chapter-jump" autocomplete="off">
+            <input id="chapter-jump-input" type="number" min="1" step="1" inputmode="numeric" placeholder="跳转到第几章" aria-label="跳转到第几章" title="输入章节序号后回车或点跳转">
+            <button id="chapter-jump-go" type="submit">跳转</button>
+          </form>
+          <div id="chapter-list"></div>
+        </nav>
       </aside>
       <article id="content">
         <h1>余光阅读器</h1>

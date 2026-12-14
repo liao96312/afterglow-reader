@@ -36,6 +36,7 @@ public partial class MainWindow : Window
     private bool _ctrlTabBossHotKeyRegistered;
     private bool _adDisguiseHotKeyRegistered;
     private readonly AdDisguiseMode _adDisguise = new();
+    private bool _taskbarIconHidden;
     private bool _isHidden;
     private bool _clickThrough;
     private ReaderInteractionState _readerInteractionState = ReaderInteractionState.Hidden;
@@ -317,6 +318,12 @@ public partial class MainWindow : Window
 
         var hwnd = new WindowInteropHelper(this).Handle;
         PlatformNativeWindow.ShowWithoutActivation(hwnd, (int)Left, (int)Top, (int)Width, (int)Height);
+        // Showing the window can make Explorer add the taskbar button back; the disguise must win.
+        if (_adDisguise.IsActive)
+        {
+            ApplyAdDisguiseTaskbarIcon(hide: true);
+        }
+
         _pendingReaderInteractionFocus = PlatformNativeWindow.IsCursorInsideWindow(hwnd);
         ResetReaderInteractionGate();
         TryFocusReaderIfRequested();
@@ -905,6 +912,7 @@ public partial class MainWindow : Window
             }
 
             _adDisguise.AdvanceAd();
+            ApplyAdDisguiseTaskbarIcon(hide: false);
             await ApplyAdDisguiseAsync();
             ShowStatus("已退出广告模式。", 2000);
             return;
@@ -920,6 +928,9 @@ public partial class MainWindow : Window
         Height = AdDisguiseMode.PopupHeight;
         PositionBottomRight();
         Topmost = true;
+        // A disguised popup must not advertise the reader in the taskbar/dock.
+        ApplyAdDisguiseTaskbarIcon(hide: true);
+        _ = ReapplyAdDisguiseTaskbarIconAsync();
         // Stay silent while disguised — mode/hotkey hints would give the reader away.
         HideStatus();
         _ = ApplyAdDisguiseAsync();
@@ -938,6 +949,43 @@ public partial class MainWindow : Window
         Width = snapshot.Width;
         Height = snapshot.Height;
         Topmost = snapshot.Topmost;
+        ApplyAdDisguiseTaskbarIcon(hide: false);
+    }
+
+    /// <summary>
+    /// Shows/hides the taskbar (dock) button for ad disguise. Called on F9 enter and exit; the
+    /// shell button is restored unconditionally on exit so the window never disappears from the dock.
+    /// </summary>
+    private void ApplyAdDisguiseTaskbarIcon(bool hide)
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero)
+        {
+            _taskbarIconHidden = false;
+            return;
+        }
+
+        var applied = TaskbarButton.SetVisible(hwnd, !hide);
+        _taskbarIconHidden = hide && applied;
+        App.LogDiagnostic("AdDisguise", $"taskbar button hidden={_taskbarIconHidden}; applied={applied}");
+    }
+
+    // Showing, activating or repositioning a window right after the change can make Explorer add
+    // the taskbar button back; re-apply once the shell has settled.
+    private async Task ReapplyAdDisguiseTaskbarIconAsync()
+    {
+        try
+        {
+            await Task.Delay(200);
+            if (_adDisguise.IsActive && !_shutdownRequested)
+            {
+                ApplyAdDisguiseTaskbarIcon(hide: true);
+            }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or TaskCanceledException)
+        {
+            App.LogDiagnostic("AdDisguise", $"taskbar re-apply failed: {exception.Message}");
+        }
     }
 
     private async Task PrepareAdDisguiseLayoutChangeAsync()

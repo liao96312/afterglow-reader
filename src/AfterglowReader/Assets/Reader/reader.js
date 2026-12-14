@@ -1,6 +1,9 @@
 (() => {
   const content = document.getElementById('content');
   const chapters = document.getElementById('chapters');
+  const chapterList = document.getElementById('chapter-list');
+  const chapterJump = document.getElementById('chapter-jump');
+  const chapterJumpInput = document.getElementById('chapter-jump-input');
   const openFile = document.getElementById('open-file');
   const directoryToggle = document.getElementById('directory-toggle');
   const autoScrollButton = document.getElementById('auto-scroll');
@@ -59,6 +62,9 @@
   let completionArmed = false;
   let currentBookKey = '';
   let lastScrollY = 0;
+  // Chapter metadata of the open book, in reading order (index 0 = 第 1 章).
+  let chapterItems = [];
+  let currentChapterId = null;
   let committedSettings = null;
   let settingsSnapshot = null;
   let settingsAnchor = null;
@@ -103,7 +109,14 @@
 
   const hideToolbar = () => {
     if (!settingsPanel.classList.contains('hidden')) cancelSettings(false);
+    // Keep the directory open while the chapter-jump field has focus, otherwise the 2s
+    // auto-hide would close the panel mid-typing.
+    const chapterFocus = chapters.contains(document.activeElement);
     document.body.classList.add('toolbar-hidden');
+    if (chapterFocus) {
+      window.clearTimeout(toolbarHideTimer);
+      return;
+    }
     chapters.classList.add('hidden');
     settingsPanel.classList.add('hidden');
     if (document.activeElement && document.activeElement !== document.body) {
@@ -147,7 +160,7 @@
   };
   completionOpen.onclick = () => openFile.click();
   completionDirectory.onclick = () => {
-    chapters.classList.remove('hidden');
+    setDirectoryVisible(true);
     showToolbar();
   };
   completionRestart.onclick = () => {
@@ -158,7 +171,7 @@
     showToolbar();
   };
   directoryToggle.onclick = () => {
-    chapters.classList.toggle('hidden');
+    setDirectoryVisible(chapters.classList.contains('hidden'));
     showToolbar();
   };
   const readSettingsControls = () => {
@@ -590,22 +603,94 @@
   window.resetReaderInteraction = () => { readerInteractionRequested = false; };
 
   window.setChapterIndex = (items) => {
-    chapters.replaceChildren();
-    for (const item of items) {
+    chapterItems = Array.isArray(items) ? items : [];
+    chapterList.replaceChildren();
+    for (const item of chapterItems) {
       const link = document.createElement('button');
       link.type = 'button';
       link.dataset.chapterId = item.id;
       link.textContent = item.title;
-      link.onclick = () => window.chrome?.webview?.postMessage(JSON.stringify({ type: 'selectChapter', chapterId: item.id }));
-      chapters.append(link);
+      link.title = item.title;
+      link.onclick = () => requestChapter(item.id);
+      chapterList.append(link);
     }
+    const count = chapterItems.length;
+    chapterJump.classList.toggle('hidden', count === 0);
+    chapterJumpInput.max = String(Math.max(1, count));
+    chapterJumpInput.placeholder = count ? `跳转到第几章 1-${count}` : '跳转到第几章';
+    setActiveChapter(currentChapterId || chapterItems[0]?.id || null);
   };
 
   const setActiveChapter = (id) => {
-    for (const link of chapters.querySelectorAll('button')) {
+    currentChapterId = id || null;
+    for (const link of chapterList.querySelectorAll('button')) {
       link.classList.toggle('active', link.dataset.chapterId === id);
     }
   };
+
+  const chapterButton = (chapterId) => (chapterId
+    ? chapterList.querySelector(`button[data-chapter-id="${CSS.escape(chapterId)}"]`)
+    : null);
+
+  // Centre a chapter row inside the panel's own scroller: opening the directory lands on the
+  // chapter being read instead of the first one, which matters for books with hundreds of chapters.
+  const revealChapter = (chapterId) => {
+    if (chapters.classList.contains('hidden')) return;
+    const target = chapterButton(chapterId) || chapterList.querySelector('button.active') || chapterList.firstElementChild;
+    if (!target) return;
+    const box = chapterList.getBoundingClientRect();
+    const rect = target.getBoundingClientRect();
+    const delta = (rect.top + rect.height / 2) - (box.top + box.height / 2);
+    if (Math.abs(delta) > 1) chapterList.scrollTop += delta;
+  };
+
+  const setDirectoryVisible = (visible) => {
+    chapters.classList.toggle('hidden', !visible);
+    if (!visible) return;
+    revealChapter(currentChapterId);
+    // The panel has no layout while hidden, so centre again after it is displayed.
+    requestAnimationFrame(() => revealChapter(currentChapterId));
+  };
+
+  const requestChapter = (chapterId) => {
+    if (!chapterId) return;
+    setActiveChapter(chapterId);
+    revealChapter(chapterId);
+    window.chrome?.webview?.postMessage(JSON.stringify({ type: 'selectChapter', chapterId }));
+  };
+
+  const jumpToChapterNumber = () => {
+    const count = chapterItems.length;
+    if (!count) {
+      showToast('还没有可跳转的章节');
+      return;
+    }
+    const raw = String(chapterJumpInput.value ?? '').trim();
+    const number = Number(raw);
+    if (!raw || !Number.isInteger(number) || number < 1 || number > count) {
+      showToast(`请输入 1–${count} 之间的章节号`);
+      chapterJumpInput.select?.();
+      return;
+    }
+    const target = chapterItems[number - 1];
+    if (!target) {
+      showToast(`请输入 1–${count} 之间的章节号`);
+      return;
+    }
+    chapterJumpInput.value = '';
+    chapterJumpInput.blur();
+    requestChapter(target.id);
+    showToast(`跳转到第 ${number} 章 · ${target.title}`);
+  };
+
+  chapterJump.addEventListener('submit', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    jumpToChapterNumber();
+  });
+  // The panel is fixed on top of the page: keep its own scroll/typing out of the text scroller.
+  chapterJump.addEventListener('pointerdown', (event) => event.stopPropagation());
+  chapterJumpInput.addEventListener('wheel', (event) => event.stopPropagation());
 
   const restoreAnchor = (anchorId, anchorOffset) => {
     if (!anchorId) return false;
@@ -751,6 +836,8 @@
 
   addEventListener('wheel', (event) => {
     if (event.ctrlKey) return;
+    // Panels above the text own their wheel events (chapter list, settings).
+    if (event.target instanceof Element && event.target.closest('#chapters, #settings-panel')) return;
     cancelAdLayoutRestore();
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
     const delta = event.deltaY * unit;
